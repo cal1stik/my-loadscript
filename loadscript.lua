@@ -49,56 +49,41 @@ local dragOffset = Vector2.new(0, 0)
 -- ============================================================
 -- BALL DETECTION
 -- ============================================================
--- BallIsagi is an NPC, not the ball. We search for the actual ball
--- by looking for BaseParts with "ball" in the name that are NOT
--- inside NPC models or player characters.
-
-local BALL_KEYWORDS = { "ball", "sphere", "orb" }
-
--- Parts to skip (NPC models, player characters, etc.)
-local function isLikelyBall(part)
-	-- Must be a BasePart
-	if not part:IsA("BasePart") then return false end
-
-	-- Name must contain a ball keyword
-	local n = part.Name:lower()
-	local nameOk = false
-	for _, kw in ipairs(BALL_KEYWORDS) do
-		if n:find(kw) then nameOk = true break end
-	end
-	if not nameOk then return false end
-
-	-- Skip if it's inside an NPC or player character
-	local parent = part.Parent
-	while parent do
-		local pn = parent.Name:lower()
-		if pn:find("npc") or pn:find("isagi") or pn:find("defender") or
-		   pn:find("goalie") or pn:find("striker") or pn:find("midfield") then
-			return false
-		end
-		if parent:IsA("Model") and parent:FindFirstChild("Humanoid") then
-			return false  -- it's inside a player/NPC character
-		end
-		parent = parent.Parent
-	end
-
-	-- Skip anchored parts (the real ball is usually NOT anchored)
-	if part.Anchored then return false end
-
-	return true
-end
+-- From workspace scan: BallIsagi under Workspace.IsagiNPC is unanchored
+-- and is the actual ball object. All other unanchored parts are body
+-- parts inside NPC/player character models.
 
 local function findBall()
-	local closest, closestDist
+	-- Primary: Workspace.IsagiNPC.BallIsagi
+	local isagiNPC = workspace:FindFirstChild("IsagiNPC")
+	if isagiNPC then
+		local ball = isagiNPC:FindFirstChild("BallIsagi")
+		if ball and ball:IsA("BasePart") then
+			return ball
+		end
+	end
+
+	-- Fallback: any unanchored BasePart with "ball" in the name
+	-- that is NOT inside a character model
 	for _, obj in ipairs(workspace:GetDescendants()) do
-		if isLikelyBall(obj) then
-			local dist = (obj.Position - rootPart.Position).Magnitude
-			if not closestDist or dist < closestDist then
-				closest, closestDist = obj, dist
+		if obj:IsA("BasePart") and not obj.Anchored then
+			local n = obj.Name:lower()
+			if n:find("ball") then
+				-- Skip if inside a character (has Humanoid ancestor)
+				local parent = obj.Parent
+				local inCharacter = false
+				while parent do
+					if parent:IsA("Model") and parent:FindFirstChild("Humanoid") then
+						inCharacter = true break
+					end
+					parent = parent.Parent
+				end
+				if not inCharacter then return obj end
 			end
 		end
 	end
-	return closest
+
+	return nil
 end
 
 local function getNearestBall()
