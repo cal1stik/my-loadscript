@@ -1,45 +1,56 @@
 -- ============================================================
---  RAW SCRIPT  (host this on scriptblox / raw.githubusercontent / etc.)
---  Upload this file and use:  loadstring(game:HttpGet("URL"))()
+--  LOADSTRING MENU  —  Ball Magnet + Auto Dribble
+--  Raw URL:  https://raw.githubusercontent.com/cal1stik/my-loadscript/master/loadscript.lua
 -- ============================================================
 
-local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
+local Players          = game:GetService("Players")
+local RunService       = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 
-local player = Players.LocalPlayer
+local player    = Players.LocalPlayer
 local character = player.Character or player.CharacterAdded:Wait()
-local rootPart = character:WaitForChild("HumanoidRootPart")
+local rootPart  = character:WaitForChild("HumanoidRootPart")
+local humanoid  = character:WaitForChild("Humanoid")
 
 -- ============================================================
 -- CONFIG
 -- ============================================================
 local CONFIG = {
 	BallMagnet = {
-		Enabled = false,
-		Range = 12,          -- studs to pull the ball toward you
-		PullSpeed = 0.35,    -- how fast it pulls (higher = faster)
+		Enabled    = false,
+		Range      = 15,     -- studs to pull the ball toward you
+		PullSpeed  = 0.5,    -- how fast the ball slides toward you
+		MaxSpeed   = 25,     -- cap so it doesn't jitter
 	},
 	AutoDribble = {
-		Enabled = false,
-		BounceHeight = 6,    -- how high the ball bounces
-		BounceSpeed = 0.12,  -- seconds between bounces
+		Enabled     = false,
+		TackleRange = 8,     -- how close an enemy must be to trigger E
+		EKey        = Enum.KeyCode.E,
+		Cooldown    = 0.4,   -- seconds between auto-E presses
+	},
+	UI = {
+		KeyToOpen = Enum.KeyCode.RightShift,
+		X         = 0.5,
+		Y         = 0.5,
 	},
 }
 
+-- ============================================================
 -- STATE
+-- ============================================================
 local ballMagnetActive = CONFIG.BallMagnet.Enabled
 local autoDribbleActive = CONFIG.AutoDribble.Enabled
+local menuOpen = true
 local lastBounce = tick()
+local lastEPress = tick()
+local menuDrag = false
+local dragOffset = Vector2.new(0, 0)
 
 -- ============================================================
 -- BALL DETECTION
 -- ============================================================
--- Add or remove keywords until it finds the right part in your game.
-local BALL_KEYWORDS = { "ball", "basketball", "football", "soccer", "sphere" }
-
--- Optional: restrict search to a specific folder/model if you know it.
--- Set to nil to search the whole workspace.
-local BALL_PARENT = nil  -- e.g. workspace.Game or workspace.Balls
+local BALL_KEYWORDS = { "ball", "basketball", "football", "soccer", "sphere", "orb" }
+local BALL_PARENT   = nil  -- set to a folder/model if you know where the ball lives
 
 local function nameMatches(name)
 	local n = name:lower()
@@ -73,7 +84,7 @@ local function getNearestBall()
 	return closest, closestDist
 end
 
--- DEBUG: prints every BasePart in the workspace with its name + path.
+-- DEBUG: prints every BasePart so you can find the real ball name
 local function debugListParts()
 	print("=== ALL BASEPARTS IN WORKSPACE ===")
 	for _, part in ipairs(getAllParts()) do
@@ -81,28 +92,71 @@ local function debugListParts()
 	end
 end
 
+-- ============================================================
+-- BALL MAGNET  (manipulates the BALL, not your character)
+-- ============================================================
 local function updateBallMagnet()
 	if not ballMagnetActive then return end
 	local ball, dist = getNearestBall()
-	if ball and dist and dist <= CONFIG.BallMagnet.Range then
-		local dir = (rootPart.Position - ball.Position).Unit
-		ball.CFrame = ball.CFrame + (dir * CONFIG.BallMagnet.PullSpeed)
-	end
+	if not (ball and dist) then return end
+	if dist > CONFIG.BallMagnet.Range then return end
+
+	-- Direction from ball to you
+	local toPlayer = (rootPart.Position - ball.Position).Unit
+	-- How far it should move this frame
+	local move = toPlayer * CONFIG.BallMagnet.PullSpeed
+	-- Cap the speed so it doesn't overshoot / jitter
+	local moveCapped = move.Magnitude > CONFIG.BallMagnet.MaxSpeed
+		and move.Unit * CONFIG.BallMagnet.MaxSpeed
+		or move
+
+	-- Set the ball's CFrame toward you (hitbox manipulation)
+	local newCFrame = ball.CFrame + moveCapped
+	pcall(function()
+		ball.CFrame = newCFrame
+	end)
 end
 
 -- ============================================================
--- AUTO DRIBBLE
+-- AUTO DRIBBLE  (auto-presses E when an enemy tackles near you)
 -- ============================================================
+local function getEnemies()
+	local enemies = {}
+	for _, other in ipairs(Players:GetPlayers()) do
+		if other ~= player and other.Character then
+			local otherRoot = other.Character:FindFirstChild("HumanoidRootPart")
+			local otherHum  = other.Character:FindFirstChild("Humanoid")
+			if otherRoot and otherHum and otherHum.Health > 0 then
+				table.insert(enemies, otherRoot)
+			end
+		end
+	end
+	return enemies
+end
+
 local function updateAutoDribble()
 	if not autoDribbleActive then return end
+
 	local now = tick()
-	if now - lastBounce >= CONFIG.AutoDribble.BounceSpeed then
-		lastBounce = now
-		local ball = getNearestBall()
-		if ball then
-			local offset = Vector3.new(0, CONFIG.AutoDribble.BounceHeight, 0)
-			ball.CFrame = CFrame.new(rootPart.Position + rootPart.CFrame.RightVector * 2) + offset
+	if now - lastEPress < CONFIG.AutoDribble.Cooldown then return end
+
+	-- Find the closest enemy
+	local closestEnemy, closestDist
+	for _, enemyRoot in ipairs(getEnemies()) do
+		local dist = (enemyRoot.Position - rootPart.Position).Magnitude
+		if not closestDist or dist < closestDist then
+			closestEnemy, closestDist = enemyRoot, dist
 		end
+	end
+
+	-- If an enemy is close enough (tackling range), press E
+	if closestEnemy and closestDist and closestDist <= CONFIG.AutoDribble.TackleRange then
+		lastEPress = now
+		-- Simulate pressing E (dribble key)
+		pcall(function()
+			UserInputService:InputBegan(CONFIG.AutoDribble.EKey, false)
+			UserInputService:InputEnded(CONFIG.AutoDribble.EKey, false)
+		end)
 	end
 end
 
@@ -115,40 +169,94 @@ RunService.RenderStepped:Connect(function()
 end)
 
 -- ============================================================
--- UI MENU
+-- KEYBIND: RightShift to toggle menu
+-- ============================================================
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if gameProcessed then return end
+	if input.KeyCode == CONFIG.UI.KeyToOpen then
+		menuOpen = not menuOpen
+		screenGui.Enabled = menuOpen
+	end
+end)
+
+-- ============================================================
+-- UI  —  Clean, draggable menu
 -- ============================================================
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = "LoadStringMenu"
 screenGui.Parent = player:WaitForChild("PlayerGui")
 screenGui.ResetOnSpawn = false
+screenGui.IgnoreGuiInset = true
 
+-- Main frame
 local frame = Instance.new("Frame")
-frame.Size = UDim2.new(0, 220, 0, 160)
-frame.Position = UDim2.new(0.5, -110, 0.5, -80)
-frame.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
+frame.Size = UDim2.new(0, 240, 0, 180)
+frame.Position = UDim2.new(CONFIG.UI.X - 0.12, 0, CONFIG.UI.Y - 0.15, 0)
+frame.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
 frame.BorderSizePixel = 0
 frame.Parent = screenGui
 
+-- Rounded corners
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 8)
+corner.Parent = frame
+
+-- Title bar (draggable)
+local titleBar = Instance.new("Frame")
+titleBar.Size = UDim2.new(1, 0, 0, 32)
+titleBar.Position = UDim2.new(0, 0, 0, 0)
+titleBar.BackgroundColor3 = Color3.fromRGB(28, 28, 38)
+titleBar.BorderSizePixel = 0
+titleBar.Parent = frame
+
+local titleCorner = Instance.new("UICorner")
+titleCorner.CornerRadius = UDim.new(0, 8)
+titleCorner.Parent = titleBar
+
 local title = Instance.new("TextLabel")
-title.Size = UDim2.new(1, 0, 0, 30)
-title.Position = UDim2.new(0, 0, 0, 0)
+title.Size = UDim2.new(1, -16, 1, 0)
+title.Position = UDim2.new(0, 8, 0, 0)
 title.BackgroundTransparency = 1
 title.Text = "LOADSTRING MENU"
-title.TextColor3 = Color3.fromRGB(0, 200, 255)
-title.TextSize = 16
+title.TextColor3 = Color3.fromRGB(0, 210, 255)
+title.TextSize = 15
 title.Font = Enum.Font.GothamBold
-title.Parent = frame
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = titleBar
 
-local function makeToggle(text, startY, default, onChange)
+-- Drag logic
+titleBar.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		menuDrag = true
+		dragOffset = input.Position - frame.AbsolutePosition
+	end
+end)
+titleBar.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		menuDrag = false
+	end
+end)
+UserInputService.InputChanged:Connect(function(input)
+	if menuDrag and input.UserInputType == Enum.UserInputType.MouseMovement then
+		frame.Position = UDim2.new(0, input.Position.X - dragOffset.X, 0, input.Position.Y - dragOffset.Y)
+	end
+end)
+
+-- Toggle helper
+local function makeToggle(text, startY, default, color, onChange)
 	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.new(1, -20, 0, 30)
-	btn.Position = UDim2.new(0, 10, 0, startY)
-	btn.BackgroundColor3 = Color3.fromRGB(40, 40, 50)
+	btn.Size = UDim2.new(1, -24, 0, 32)
+	btn.Position = UDim2.new(0, 12, 0, startY)
+	btn.BackgroundColor3 = color
+	btn.Text = (default and "[X] " or "[ ] ") .. text
 	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
 	btn.TextSize = 14
 	btn.Font = Enum.Font.Gotham
-	btn.Text = (default and "[X] " or "[ ] ") .. text
 	btn.Parent = frame
+
+	local cornerBtn = Instance.new("UICorner")
+	cornerBtn.CornerRadius = UDim.new(0, 6)
+	cornerBtn.Parent = btn
 
 	local active = default
 	btn.MouseButton1Click:Connect(function()
@@ -160,38 +268,46 @@ local function makeToggle(text, startY, default, onChange)
 	return btn
 end
 
-makeToggle("Ball Magnet", 35, CONFIG.BallMagnet.Enabled, function(on)
+makeToggle("Ball Magnet", 40, CONFIG.BallMagnet.Enabled, Color3.fromRGB(40, 100, 200), function(on)
 	ballMagnetActive = on
 	CONFIG.BallMagnet.Enabled = on
 end)
 
-makeToggle("Auto Dribble", 70, CONFIG.AutoDribble.Enabled, function(on)
+makeToggle("Auto Dribble", 78, CONFIG.AutoDribble.Enabled, Color3.fromRGB(40, 160, 80), function(on)
 	autoDribbleActive = on
 	CONFIG.AutoDribble.Enabled = on
 end)
 
+-- Debug button
 local debugBtn = Instance.new("TextButton")
-debugBtn.Size = UDim2.new(1, -20, 0, 25)
-debugBtn.Position = UDim2.new(0, 10, 0, 85)
-debugBtn.BackgroundColor3 = Color3.fromRGB(40, 120, 60)
+debugBtn.Size = UDim2.new(1, -24, 0, 28)
+debugBtn.Position = UDim2.new(0, 12, 0, 116)
+debugBtn.BackgroundColor3 = Color3.fromRGB(80, 80, 100)
 debugBtn.Text = "List Parts (check output)"
 debugBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-debugBtn.TextSize = 13
+debugBtn.TextSize = 12
 debugBtn.Font = Enum.Font.Gotham
 debugBtn.Parent = frame
+local debugCorner = Instance.new("UICorner")
+debugCorner.CornerRadius = UDim.new(0, 6)
+debugCorner.Parent = debugBtn
 debugBtn.MouseButton1Click:Connect(function()
 	debugListParts()
 end)
 
+-- Close button
 local closeBtn = Instance.new("TextButton")
-closeBtn.Size = UDim2.new(1, -20, 0, 25)
-closeBtn.Position = UDim2.new(0, 10, 0, 115)
-closeBtn.BackgroundColor3 = Color3.fromRGB(180, 40, 40)
+closeBtn.Size = UDim2.new(1, -24, 0, 28)
+closeBtn.Position = UDim2.new(0, 12, 0, 148)
+closeBtn.BackgroundColor3 = Color3.fromRGB(180, 50, 50)
 closeBtn.Text = "Close"
 closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-closeBtn.TextSize = 14
+closeBtn.TextSize = 13
 closeBtn.Font = Enum.Font.GothamBold
 closeBtn.Parent = frame
+local closeCorner = Instance.new("UICorner")
+closeCorner.CornerRadius = UDim.new(0, 6)
+closeCorner.Parent = closeBtn
 closeBtn.MouseButton1Click:Connect(function()
 	screenGui.Enabled = false
 end)
