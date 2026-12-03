@@ -58,7 +58,16 @@ local originalSize = rootPart.Size  -- store original HumanoidRootPart size
 -- parts inside NPC/player character models.
 
 local function findBall()
-	-- Primary: Workspace.IsagiNPC.BallIsagi
+	-- Primary: Workspace.Default.placeholder (the actual ball)
+	local defaultFolder = workspace:FindFirstChild("Default")
+	if defaultFolder then
+		local ball = defaultFolder:FindFirstChild("placeholder")
+		if ball and ball:IsA("BasePart") then
+			return ball
+		end
+	end
+
+	-- Fallback: Workspace.IsagiNPC.BallIsagi
 	local isagiNPC = workspace:FindFirstChild("IsagiNPC")
 	if isagiNPC then
 		local ball = isagiNPC:FindFirstChild("BallIsagi")
