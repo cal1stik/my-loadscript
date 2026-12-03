@@ -58,7 +58,22 @@ local originalSize = rootPart.Size  -- store original HumanoidRootPart size
 -- parts inside NPC/player character models.
 
 local function findBall()
-	-- Primary: Workspace.Default.placeholder (the actual ball)
+	-- Primary: Workspace.World.Balls.Default.BallPart (the actual ball)
+	local world = workspace:FindFirstChild("World")
+	if world then
+		local balls = world:FindFirstChild("Balls")
+		if balls then
+			local default = balls:FindFirstChild("Default")
+			if default then
+				local ballPart = default:FindFirstChild("BallPart")
+				if ballPart and ballPart:IsA("BasePart") then
+					return ballPart
+				end
+			end
+		end
+	end
+
+	-- Fallback: Workspace.Default.placeholder
 	local defaultFolder = workspace:FindFirstChild("Default")
 	if defaultFolder then
 		local ball = defaultFolder:FindFirstChild("placeholder")
@@ -76,13 +91,11 @@ local function findBall()
 		end
 	end
 
-	-- Fallback: any unanchored BasePart with "ball" in the name
-	-- that is NOT inside a character model
+	-- Last resort: any unanchored BasePart with "ball" in the name
 	for _, obj in ipairs(workspace:GetDescendants()) do
 		if obj:IsA("BasePart") and not obj.Anchored then
 			local n = obj.Name:lower()
 			if n:find("ball") then
-				-- Skip if inside a character (has Humanoid ancestor)
 				local parent = obj.Parent
 				local inCharacter = false
 				while parent do
