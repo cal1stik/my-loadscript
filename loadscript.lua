@@ -156,16 +156,19 @@ end
 -- ============================================================
 local function applyHitbox(scale)
 	pcall(function()
+		print("[Hitbox] Applying scale:", scale, "to", rootPart.Name, "Size:", rootPart.Size)
 		rootPart.Size = Vector3.new(
 			originalSize.X * scale,
 			originalSize.Y * scale,
 			originalSize.Z * scale
 		)
+		print("[Hitbox] New size:", rootPart.Size)
 	end)
 end
 
 local function resetHitbox()
 	pcall(function()
+		print("[Hitbox] Resetting to original size:", originalSize)
 		rootPart.Size = originalSize
 	end)
 end
