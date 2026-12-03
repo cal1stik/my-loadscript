@@ -49,46 +49,54 @@ local dragOffset = Vector2.new(0, 0)
 -- ============================================================
 -- BALL DETECTION
 -- ============================================================
-local BALL_KEYWORDS = { "ball", "basketball", "football", "soccer", "sphere", "orb" }
-local BALL_PARENT   = nil  -- set to a folder/model if you know where the ball lives
+-- Project Egoist specific: ball is "BallIsagi" under Workspace.IsagiNPC
+local BALL_NAME       = "BallIsagi"
+local BALL_PARENT     = "IsagiNPC"  -- folder/model in Workspace that holds the ball
 
-local function nameMatches(name)
-	local n = name:lower()
-	for _, kw in ipairs(BALL_KEYWORDS) do
-		if n:find(kw) then return true end
-	end
-	return false
-end
-
-local function getAllParts()
-	local parts = {}
-	local searchRoot = BALL_PARENT or workspace
-	for _, obj in ipairs(searchRoot:GetDescendants()) do
-		if obj:IsA("BasePart") then
-			table.insert(parts, obj)
-		end
-	end
-	return parts
-end
-
-local function getNearestBall()
-	local closest, closestDist
-	for _, part in ipairs(getAllParts()) do
-		if nameMatches(part.Name) then
-			local dist = (part.Position - rootPart.Position).Magnitude
-			if not closestDist or dist < closestDist then
-				closest, closestDist = part, dist
+local function findBall()
+	-- Try direct parent first
+	if BALL_PARENT then
+		local parent = workspace:FindFirstChild(BALL_PARENT)
+		if parent then
+			local ball = parent:FindFirstChild(BALL_NAME)
+			if ball and ball:IsA("BasePart") then
+				return ball
 			end
 		end
 	end
-	return closest, closestDist
+
+	-- Fallback: search whole workspace for a part named "BallIsagi"
+	for _, obj in ipairs(workspace:GetDescendants()) do
+		if obj:IsA("BasePart") and obj.Name == BALL_NAME then
+			return obj
+		end
+	end
+
+	-- Last resort: keyword match
+	for _, obj in ipairs(workspace:GetDescendants()) do
+		if obj:IsA("BasePart") then
+			local n = obj.Name:lower()
+			if n:find("ball") then return obj end
+		end
+	end
+
+	return nil
+end
+
+local function getNearestBall()
+	local ball = findBall()
+	if not ball then return nil, nil end
+	local dist = (ball.Position - rootPart.Position).Magnitude
+	return ball, dist
 end
 
 -- DEBUG: prints every BasePart so you can find the real ball name
 local function debugListParts()
 	print("=== ALL BASEPARTS IN WORKSPACE ===")
-	for _, part in ipairs(getAllParts()) do
-		print(("%s  ->  %s"):format(part.Name, part:GetFullName()))
+	for _, obj in ipairs(workspace:GetDescendants()) do
+		if obj:IsA("BasePart") then
+			print(("%s  ->  %s"):format(obj.Name, obj:GetFullName()))
+		end
 	end
 end
 
@@ -168,6 +176,19 @@ local function tryDribble()
 		local tool = player.Character:FindFirstChildWhichIsA("Tool")
 		if tool then
 			tool:Activate()
+		end
+	end)
+
+	-- Method 4: Look for RemoteEvents related to dribble/interact
+	local gameRep = game:GetService("ReplicatedStorage")
+	pcall(function()
+		for _, rv in ipairs(gameRep:GetDescendants()) do
+			if rv:IsA("RemoteEvent") then
+				local n = rv.Name:lower()
+				if n:find("drib") or n:find("interact") or n:find("ball") or n:find("pass") then
+					rv:Fire()
+				end
+			end
 		end
 	end)
 end
