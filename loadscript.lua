@@ -49,38 +49,56 @@ local dragOffset = Vector2.new(0, 0)
 -- ============================================================
 -- BALL DETECTION
 -- ============================================================
--- Project Egoist specific: ball is "BallIsagi" under Workspace.IsagiNPC
-local BALL_NAME       = "BallIsagi"
-local BALL_PARENT     = "IsagiNPC"  -- folder/model in Workspace that holds the ball
+-- BallIsagi is an NPC, not the ball. We search for the actual ball
+-- by looking for BaseParts with "ball" in the name that are NOT
+-- inside NPC models or player characters.
+
+local BALL_KEYWORDS = { "ball", "sphere", "orb" }
+
+-- Parts to skip (NPC models, player characters, etc.)
+local function isLikelyBall(part)
+	-- Must be a BasePart
+	if not part:IsA("BasePart") then return false end
+
+	-- Name must contain a ball keyword
+	local n = part.Name:lower()
+	local nameOk = false
+	for _, kw in ipairs(BALL_KEYWORDS) do
+		if n:find(kw) then nameOk = true break end
+	end
+	if not nameOk then return false end
+
+	-- Skip if it's inside an NPC or player character
+	local parent = part.Parent
+	while parent do
+		local pn = parent.Name:lower()
+		if pn:find("npc") or pn:find("isagi") or pn:find("defender") or
+		   pn:find("goalie") or pn:find("striker") or pn:find("midfield") then
+			return false
+		end
+		if parent:IsA("Model") and parent:FindFirstChild("Humanoid") then
+			return false  -- it's inside a player/NPC character
+		end
+		parent = parent.Parent
+	end
+
+	-- Skip anchored parts (the real ball is usually NOT anchored)
+	if part.Anchored then return false end
+
+	return true
+end
 
 local function findBall()
-	-- Try direct parent first
-	if BALL_PARENT then
-		local parent = workspace:FindFirstChild(BALL_PARENT)
-		if parent then
-			local ball = parent:FindFirstChild(BALL_NAME)
-			if ball and ball:IsA("BasePart") then
-				return ball
+	local closest, closestDist
+	for _, obj in ipairs(workspace:GetDescendants()) do
+		if isLikelyBall(obj) then
+			local dist = (obj.Position - rootPart.Position).Magnitude
+			if not closestDist or dist < closestDist then
+				closest, closestDist = obj, dist
 			end
 		end
 	end
-
-	-- Fallback: search whole workspace for a part named "BallIsagi"
-	for _, obj in ipairs(workspace:GetDescendants()) do
-		if obj:IsA("BasePart") and obj.Name == BALL_NAME then
-			return obj
-		end
-	end
-
-	-- Last resort: keyword match
-	for _, obj in ipairs(workspace:GetDescendants()) do
-		if obj:IsA("BasePart") then
-			local n = obj.Name:lower()
-			if n:find("ball") then return obj end
-		end
-	end
-
-	return nil
+	return closest
 end
 
 local function getNearestBall()
@@ -95,7 +113,7 @@ local function debugListParts()
 	print("=== ALL BASEPARTS IN WORKSPACE ===")
 	for _, obj in ipairs(workspace:GetDescendants()) do
 		if obj:IsA("BasePart") then
-			print(("%s  ->  %s"):format(obj.Name, obj:GetFullName()))
+			print(("%s  ->  %s  [Anchored=%s]"):format(obj.Name, obj:GetFullName(), tostring(obj.Anchored)))
 		end
 	end
 end
