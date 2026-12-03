@@ -21,7 +21,7 @@ local CONFIG = {
 		Range      = 15,     -- studs to pull the ball toward you
 		PullSpeed  = 0.5,    -- how fast the ball slides toward you
 		MaxSpeed   = 25,     -- cap so it doesn't jitter
-		HitboxScale = 1.3,   -- multiplier for HumanoidRootPart size (1 = normal)
+		HitboxScale = 1.5,   -- multiplier for HumanoidRootPart size (1 = normal)
 		HitboxEnabled = false, -- toggle hitbox enlargement
 	},
 	AutoDribble = {
@@ -391,6 +391,48 @@ makeToggle("Hitbox Buff", 78, CONFIG.BallMagnet.HitboxEnabled, Color3.fromRGB(18
 	hitboxActive = on
 	CONFIG.BallMagnet.HitboxEnabled = on
 	if not on then resetHitbox() end
+end)
+
+-- Hitbox scale slider
+local scaleLabel = Instance.new("TextLabel")
+scaleLabel.Size = UDim2.new(1, -24, 0, 20)
+scaleLabel.Position = UDim2.new(0, 12, 0, 110)
+scaleLabel.BackgroundTransparency = 1
+scaleLabel.Text = "Hitbox Scale: " .. string.format("%.1f", CONFIG.BallMagnet.HitboxScale)
+scaleLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+scaleLabel.TextSize = 12
+scaleLabel.Font = Enum.Font.Gotham
+scaleLabel.TextXAlignment = Enum.TextXAlignment.Left
+scaleLabel.Parent = frame
+
+local scaleSlider = Instance.new("Slider")
+scaleSlider.Size = UDim2.new(1, -32, 0, 16)
+scaleSlider.Position = UDim2.new(0, 12, 0, 130)
+scaleSlider.MinimumValue = 1.0
+scaleSlider.MaximumValue = 3.0
+scaleSlider.Value = CONFIG.BallMagnet.HitboxScale
+scaleSlider.Parent = frame
+
+scaleSlider.MouseButton1Down:Connect(function()
+	local dragging = true
+	local updateSlider = function(input)
+		if not dragging then return end
+		local rel = math.clamp((input.Position.X - scaleSlider.AbsolutePosition.X) / scaleSlider.AbsoluteSize.X, 0, 1)
+		CONFIG.BallMagnet.HitboxScale = math.round(rel * 20) / 10  -- snap to 0.1
+		scaleSlider.Value = CONFIG.BallMagnet.HitboxScale
+		scaleLabel.Text = "Hitbox Scale: " .. string.format("%.1f", CONFIG.BallMagnet.HitboxScale)
+	end
+	updateSlider(scaleSlider)
+	UserInputService.InputChanged:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseMovement then
+			updateSlider(input)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			dragging = false
+		end
+	end)
 end)
 
 makeToggle("Auto Dribble", 116, CONFIG.AutoDribble.Enabled, Color3.fromRGB(40, 160, 80), function(on)
