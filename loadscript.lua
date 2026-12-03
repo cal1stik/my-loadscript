@@ -21,6 +21,8 @@ local CONFIG = {
 		Range      = 15,     -- studs to pull the ball toward you
 		PullSpeed  = 0.5,    -- how fast the ball slides toward you
 		MaxSpeed   = 25,     -- cap so it doesn't jitter
+		HitboxScale = 1.3,   -- multiplier for HumanoidRootPart size (1 = normal)
+		HitboxEnabled = false, -- toggle hitbox enlargement
 	},
 	AutoDribble = {
 		Enabled     = false,
@@ -40,11 +42,13 @@ local CONFIG = {
 -- ============================================================
 local ballMagnetActive = CONFIG.BallMagnet.Enabled
 local autoDribbleActive = CONFIG.AutoDribble.Enabled
+local hitboxActive = CONFIG.BallMagnet.HitboxEnabled
 local menuOpen = true
 local lastBounce = tick()
 local lastEPress = tick()
 local menuDrag = false
 local dragOffset = Vector2.new(0, 0)
+local originalSize = rootPart.Size  -- store original HumanoidRootPart size
 
 -- ============================================================
 -- BALL DETECTION
@@ -139,6 +143,25 @@ local function cleanupBallMagnet()
 end
 
 -- ============================================================
+-- HITBOX BUFF  (enlarges HumanoidRootPart for ball contact advantage)
+-- ============================================================
+local function applyHitbox(scale)
+	pcall(function()
+		rootPart.Size = Vector3.new(
+			originalSize.X * scale,
+			originalSize.Y * scale,
+			originalSize.Z * scale
+		)
+	end)
+end
+
+local function resetHitbox()
+	pcall(function()
+		rootPart.Size = originalSize
+	end)
+end
+
+-- ============================================================
 -- AUTO DRIBBLE  (auto-presses E when an enemy tackles near you)
 -- ============================================================
 local function getEnemies()
@@ -224,6 +247,13 @@ end
 RunService.RenderStepped:Connect(function()
 	updateBallMagnet()
 	updateAutoDribble()
+
+	-- Update hitbox when toggled
+	if hitboxActive then
+		applyHitbox(CONFIG.BallMagnet.HitboxScale)
+	else
+		resetHitbox()
+	end
 end)
 
 -- ============================================================
@@ -248,7 +278,7 @@ screenGui.IgnoreGuiInset = true
 
 -- Main frame
 local frame = Instance.new("Frame")
-frame.Size = UDim2.new(0, 240, 0, 180)
+frame.Size = UDim2.new(0, 240, 0, 222)
 frame.Position = UDim2.new(CONFIG.UI.X - 0.12, 0, CONFIG.UI.Y - 0.15, 0)
 frame.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
 frame.BorderSizePixel = 0
@@ -332,7 +362,13 @@ makeToggle("Ball Magnet", 40, CONFIG.BallMagnet.Enabled, Color3.fromRGB(40, 100,
 	if not on then cleanupBallMagnet() end
 end)
 
-makeToggle("Auto Dribble", 78, CONFIG.AutoDribble.Enabled, Color3.fromRGB(40, 160, 80), function(on)
+makeToggle("Hitbox Buff", 78, CONFIG.BallMagnet.HitboxEnabled, Color3.fromRGB(180, 100, 40), function(on)
+	hitboxActive = on
+	CONFIG.BallMagnet.HitboxEnabled = on
+	if not on then resetHitbox() end
+end)
+
+makeToggle("Auto Dribble", 116, CONFIG.AutoDribble.Enabled, Color3.fromRGB(40, 160, 80), function(on)
 	autoDribbleActive = on
 	CONFIG.AutoDribble.Enabled = on
 end)
@@ -340,7 +376,7 @@ end)
 -- Debug button
 local debugBtn = Instance.new("TextButton")
 debugBtn.Size = UDim2.new(1, -24, 0, 28)
-debugBtn.Position = UDim2.new(0, 12, 0, 116)
+debugBtn.Position = UDim2.new(0, 12, 0, 154)
 debugBtn.BackgroundColor3 = Color3.fromRGB(80, 80, 100)
 debugBtn.Text = "List Parts (check output)"
 debugBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -357,7 +393,7 @@ end)
 -- Close button
 local closeBtn = Instance.new("TextButton")
 closeBtn.Size = UDim2.new(1, -24, 0, 28)
-closeBtn.Position = UDim2.new(0, 12, 0, 148)
+closeBtn.Position = UDim2.new(0, 12, 0, 186)
 closeBtn.BackgroundColor3 = Color3.fromRGB(180, 50, 50)
 closeBtn.Text = "Close"
 closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
