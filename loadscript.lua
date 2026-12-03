@@ -95,26 +95,36 @@ end
 -- ============================================================
 -- BALL MAGNET  (manipulates the BALL, not your character)
 -- ============================================================
+local ballMagnetParts = {}  -- track which ball parts we've added BodyPosition to
+
 local function updateBallMagnet()
 	if not ballMagnetActive then return end
 	local ball, dist = getNearestBall()
 	if not (ball and dist) then return end
 	if dist > CONFIG.BallMagnet.Range then return end
 
-	-- Direction from ball to you
-	local toPlayer = (rootPart.Position - ball.Position).Unit
-	-- How far it should move this frame
-	local move = toPlayer * CONFIG.BallMagnet.PullSpeed
-	-- Cap the speed so it doesn't overshoot / jitter
-	local moveCapped = move.Magnitude > CONFIG.BallMagnet.MaxSpeed
-		and move.Unit * CONFIG.BallMagnet.MaxSpeed
-		or move
-
-	-- Set the ball's CFrame toward you (hitbox manipulation)
-	local newCFrame = ball.CFrame + moveCapped
+	-- Use BodyPosition for smooth, jitter-free manipulation
 	pcall(function()
-		ball.CFrame = newCFrame
+		-- Clean up old BodyPosition if it exists
+		if ballMagnetParts[ball] then
+			ballMagnetParts[ball]:Destroy()
+		end
+
+		local bodyPos = Instance.new("BodyPosition")
+		bodyPos.MaxForce = Vector3.new(10000, 10000, 10000)
+		bodyPos.MaxVelocity = CONFIG.BallMagnet.MaxSpeed
+		bodyPos.Position = rootPart.Position  -- pull toward player
+		bodyPos.Parent = ball
+		ballMagnetParts[ball] = bodyPos
 	end)
+end
+
+-- Clean up BodyPosition when magnet turns off
+local function cleanupBallMagnet()
+	for ball, bp in pairs(ballMagnetParts) do
+		pcall(function() bp:Destroy() end)
+	end
+	ballMagnetParts = {}
 end
 
 -- ============================================================
@@ -134,6 +144,34 @@ local function getEnemies()
 	return enemies
 end
 
+-- Try multiple methods to trigger dribble, in order of reliability
+local function tryDribble()
+	-- Method 1: Simulate pressing E via UserInputService (most common)
+	pcall(function()
+		UserInputService:InputBegan(CONFIG.AutoDribble.EKey, false)
+		UserInputService:InputEnded(CONFIG.AutoDribble.EKey, false)
+	end)
+
+	-- Method 2: Fire any ClickDetector on the ball (if the game uses one)
+	local ball, _ = getNearestBall()
+	if ball then
+		pcall(function()
+			local cd = ball:FindFirstChildWhichIsA("ClickDetector")
+			if cd then
+				cd:Fire()
+			end
+		end)
+	end
+
+	-- Method 3: Fire any Tool on the player (if the game uses a tool)
+	pcall(function()
+		local tool = player.Character:FindFirstChildWhichIsA("Tool")
+		if tool then
+			tool:Activate()
+		end
+	end)
+end
+
 local function updateAutoDribble()
 	if not autoDribbleActive then return end
 
@@ -149,14 +187,10 @@ local function updateAutoDribble()
 		end
 	end
 
-	-- If an enemy is close enough (tackling range), press E
+	-- If an enemy is close enough (tackling range), trigger dribble
 	if closestEnemy and closestDist and closestDist <= CONFIG.AutoDribble.TackleRange then
 		lastEPress = now
-		-- Simulate pressing E (dribble key)
-		pcall(function()
-			UserInputService:InputBegan(CONFIG.AutoDribble.EKey, false)
-			UserInputService:InputEnded(CONFIG.AutoDribble.EKey, false)
-		end)
+		tryDribble()
 	end
 end
 
@@ -271,6 +305,7 @@ end
 makeToggle("Ball Magnet", 40, CONFIG.BallMagnet.Enabled, Color3.fromRGB(40, 100, 200), function(on)
 	ballMagnetActive = on
 	CONFIG.BallMagnet.Enabled = on
+	if not on then cleanupBallMagnet() end
 end)
 
 makeToggle("Auto Dribble", 78, CONFIG.AutoDribble.Enabled, Color3.fromRGB(40, 160, 80), function(on)
